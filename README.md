@@ -7,9 +7,17 @@ Una pequeña aventura interactiva creada por Karlen para Malena. Es una web est�
 1. Descarga y descomprime el archivo ZIP.
 2. Abre la carpeta `el-viaje-que-nos-debemos` en Visual Studio Code.
 3. Abre `index.html` en el navegador. También puedes usar la extensión **Live Server** de VS Code y pulsar **Go Live**.
-4. Para probarlo desde un teléfono, publica la carpeta en un servicio de alojamiento estático (por ejemplo, GitHub Pages o Netlify) y comparte el enlace.
+4. Para probarlo desde un teléfono, publica la carpeta en un servicio de alojamiento estático y comparte el enlace (ver «Publicarlo en privado»).
 
 El juego funciona sin conexión una vez descargado, aunque las fuentes tipográficas personalizadas se cargan desde Google Fonts cuando hay conexión. Si no hay internet, utilizará fuentes alternativas del sistema.
+
+## Publicarlo en privado
+
+La carta final y los textos están en `config.js`, así que quien tenga acceso al repositorio o al enlace puede leerlos.
+
+- Mantén el repositorio de GitHub **privado**. GitHub Pages gratuito solo publica repos públicos.
+- Para publicarlo con repo privado, usa **Netlify** o **Cloudflare Pages** (ambos tienen plan gratuito): conecta el repo, o en Netlify arrastra la carpeta en *Netlify Drop*.
+- La página incluye `noindex`, así que los buscadores no deberían listarla. Aun así, comparte el enlace solo con Malena.
 
 ## Personalizar nombres, fechas y textos
 
@@ -20,6 +28,8 @@ Abre `config.js`. Allí puedes modificar:
 - `anniversaryDate`: queda como `Fecha por confirmar` hasta que Karlen y Malena aclaren si su aniversario es el 31 de julio o el 1 de agosto. No afecta el funcionamiento del juego.
 - `finalLetter`: el texto completo de la carta final.
 - `closingLine`: la frase que cierra el recorrido.
+- `music`: ruta de la canción (ahora `assets/musica.mp3`). Si el archivo no existe o la dejas vacía, no aparece ningún botón. Empieza al pulsar «Comenzar» y se puede silenciar.
+- `gallery`: las fotos del capítulo 3, cada una con `src`, `caption` (pie visible) y `alt` (descripción para lectores de pantalla).
 
 No necesitas tocar `app.js` para hacer esos cambios.
 
@@ -38,7 +48,7 @@ photos: {
 }
 ```
 
-Puedes usar JPG, PNG o WebP. Deja `""` en las que no quieras utilizar. Si no añades fotografías, el juego conserva sus ilustraciones.
+Puedes usar JPG, PNG o WebP. Conviene que cada foto pese menos de 300 KB (1280 px de ancho es suficiente). Deja `""` en las que no quieras utilizar. Si no añades fotografías, el juego conserva sus ilustraciones.
 
 ## Estructura
 
@@ -50,7 +60,7 @@ el-viaje-que-nos-debemos/
 ├── app.js           # Capítulos e interacciones
 ├── README.md        # Estas instrucciones
 └── assets/
-    └── photos/      # Añade aquí vuestras fotografías
+    └── photos/      # Añade aquí vuestras fotografías (.gitkeep mantiene la carpeta en Git)
 ```
 
 ## Qué incluye
@@ -61,9 +71,11 @@ el-viaje-que-nos-debemos/
 - Fichas de dominó con puntos tradicionales (no cifras), que se voltean para revelar mensajes.
 - Recuerdos que se descubren al tocar tarjetas.
 - Una prueba sencilla para conseguir un boleto simbólico.
+- Progreso guardado en el dispositivo: si cierra la página, puede pulsar «Continuar donde lo dejamos».
+- Música de fondo opcional con botón de silencio.
 - Diseño responsive para teléfono y ordenador.
 - Carta final personalizable e imprimible.
-- No hay temporizadores, penalizaciones ni respuestas que bloqueen el juego.
+- No hay temporizadores ni penalizaciones. La pregunta sobre quién viajaba acepta cualquier respuesta y la corrige con cariño; la de la fecha deja reintentar sin límite.
 
 ## Nota sobre los datos
 

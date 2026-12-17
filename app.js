@@ -15,6 +15,105 @@
     toastTimer: null
   };
 
+  const STORAGE_KEY = 'el-viaje-que-nos-debemos:v1';
+  const MUTE_KEY = 'el-viaje-que-nos-debemos:muted';
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        screen: state.screen,
+        chapter: state.chapter,
+        openedTimeline: [...state.openedTimeline],
+        openedMemories: [...state.openedMemories],
+        quizAnswers: state.quizAnswers,
+        openedMessages: [...state.openedMessages],
+        openedPlaces: [...state.openedPlaces],
+        openedDomino: [...state.openedDomino],
+        secretPhraseOpened: state.secretPhraseOpened,
+        chosenMessage: state.chosenMessage
+      }));
+    } catch (error) { /* sin almacenamiento: el juego sigue funcionando */ }
+  }
+
+  function readSaved() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return data && data.screen === 'game' ? data : null;
+    } catch (error) { return null; }
+  }
+
+  function restoreSaved(data) {
+    state.screen = 'game';
+    state.chapter = Math.min(Math.max(Number(data.chapter) || 0, 0), 4);
+    state.openedTimeline = new Set(data.openedTimeline || []);
+    state.openedMemories = new Set(data.openedMemories || []);
+    state.quizAnswers = data.quizAnswers || {};
+    state.openedMessages = new Set(data.openedMessages || []);
+    state.openedPlaces = new Set(data.openedPlaces || []);
+    state.openedDomino = new Set(data.openedDomino || []);
+    state.secretPhraseOpened = Boolean(data.secretPhraseOpened);
+    state.chosenMessage = data.chosenMessage || '';
+  }
+
+  function resetProgress() {
+    state.screen = 'cover';
+    state.chapter = 0;
+    state.openedTimeline.clear();
+    state.openedMemories.clear();
+    state.quizAnswers = {};
+    state.openedMessages.clear();
+    state.openedPlaces.clear();
+    state.openedDomino.clear();
+    state.secretPhraseOpened = false;
+    state.chosenMessage = '';
+    try { localStorage.removeItem(STORAGE_KEY); } catch (error) { /* nada */ }
+  }
+
+  /* Música opcional: solo aparece si config.music tiene una ruta válida. */
+  const music = { audio: null, ok: false, muted: false };
+  try { music.muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (error) { /* nada */ }
+
+  function setupMusic() {
+    if (!config.music || music.audio) return;
+    const audio = new Audio(config.music);
+    audio.loop = true;
+    audio.volume = 0.35;
+    audio.addEventListener('canplaythrough', () => { music.ok = true; updateMusicButton(); }, { once: true });
+    audio.addEventListener('error', () => { music.ok = false; updateMusicButton(); });
+    music.audio = audio;
+  }
+
+  function playMusic() {
+    if (!music.audio || music.muted) return;
+    const attempt = music.audio.play();
+    if (attempt && attempt.catch) attempt.catch(() => { /* el navegador pidió otro gesto */ });
+  }
+
+  function toggleMusic() {
+    music.muted = !music.muted;
+    try { localStorage.setItem(MUTE_KEY, music.muted ? '1' : '0'); } catch (error) { /* nada */ }
+    if (music.muted) music.audio.pause(); else playMusic();
+    updateMusicButton();
+  }
+
+  function updateMusicButton() {
+    let button = document.getElementById('music-toggle');
+    if (!config.music || !music.audio || music.audio.error) { if (button) button.remove(); return; }
+    if (!button) {
+      button = document.createElement('button');
+      button.id = 'music-toggle';
+      button.className = 'music-toggle';
+      button.type = 'button';
+      button.addEventListener('click', toggleMusic);
+      document.body.appendChild(button);
+    }
+    button.textContent = music.muted ? '♪̸' : '♪';
+    button.setAttribute('aria-label', music.muted ? 'Activar la música' : 'Silenciar la música');
+    button.setAttribute('aria-pressed', String(!music.muted));
+  }
+
   const chapters = [
     { kicker: 'Capítulo 1 · El comienzo', title: 'Antes de ser nosotros' },
     { kicker: 'Capítulo 2 · Alonso Rojas', title: 'Quince días, por fin juntos' },
@@ -51,6 +150,7 @@
   }
 
   function renderCover() {
+    const saved = readSaved();
     app.innerHTML = `
       <section class="hero-screen" aria-label="Portada del juego">
         <div class="hero-card">
@@ -62,14 +162,27 @@
             <span><strong>Cartagena</strong>Mi hogar</span>
             <span><strong>Alonso Rojas</strong>Tu hogar</span>
           </div>
-          <button class="primary-btn" id="start-game">Comenzar el viaje <span aria-hidden="true">→</span></button>
+          ${saved
+            ? `<div class="cover-actions"><button class="primary-btn" id="resume-game">Continuar donde lo dejamos <span aria-hidden="true">→</span></button><button class="quiet-btn" id="start-game">Empezar de nuevo</button></div>`
+            : `<button class="primary-btn" id="start-game">Comenzar el viaje <span aria-hidden="true">→</span></button>`}
           <div class="byline">Hecho con cariño por ${esc(config.author || 'Karlen')}, para ti.</div>
         </div>
       </section>
-      <div class="footer-note">Hecho para recorrerlo sin prisa · No hay respuestas incorrectas</div>`;
+      <div class="footer-note">Hecho para recorrerlo sin prisa · Sin temporizadores ni penalizaciones</div>`;
     document.getElementById('start-game').addEventListener('click', () => {
+      resetProgress();
       state.screen = 'game';
-      state.chapter = 0;
+      setupMusic();
+      playMusic();
+      updateMusicButton();
+      renderChapter();
+    });
+    const resume = document.getElementById('resume-game');
+    if (resume) resume.addEventListener('click', () => {
+      restoreSaved(saved);
+      setupMusic();
+      playMusic();
+      updateMusicButton();
       renderChapter();
     });
   }
@@ -79,7 +192,7 @@
     const current = state.chapter + 1;
     return `
       <header class="game-header">
-        <div class="brand-mark"><span class="brand-icon">✦</span><span>EL VIAJE QUE NOS DEBEMOS</span></div>
+        <div class="brand-mark"><span class="brand-icon">✦</span><span>EL VIAJE QUE TODAVÍA NOS DEBEMOS</span></div>
         <div class="header-actions">
           <span class="chapter-count">${current} / ${total}</span>
           <div class="progress-track" aria-label="Progreso del juego"><div class="progress-fill" style="width:${(current / total) * 100}%"></div></div>
@@ -189,6 +302,14 @@
     bindNavigation();
   }
 
+  function goToChapter(index) {
+    state.chapter = index;
+    renderChapter();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const heading = document.getElementById('chapter-heading');
+    if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+  }
+
   function bindNavigation() {
     const next = document.getElementById('next-chapter');
     const previous = document.getElementById('prev-chapter');
@@ -198,26 +319,14 @@
         showToast('Descubre primero todos los recuerdos de este capítulo.');
         return;
       }
-      state.chapter = Math.min(state.chapter + 1, chapters.length - 1);
-      renderChapter();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      goToChapter(Math.min(state.chapter + 1, chapters.length - 1));
     });
     if (previous) previous.addEventListener('click', () => {
-      state.chapter = Math.max(0, state.chapter - 1);
-      renderChapter();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      goToChapter(Math.max(0, state.chapter - 1));
     });
     if (restart) restart.addEventListener('click', () => {
-      state.chapter = 0;
-      state.openedTimeline.clear();
-      state.openedMemories.clear();
-      state.quizAnswers = {};
-      state.openedMessages.clear();
-      state.openedPlaces.clear();
-      state.openedDomino.clear();
-      state.secretPhraseOpened = false;
-      state.chosenMessage = '';
-      renderChapter();
+      resetProgress();
+      renderCover();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }
@@ -234,7 +343,12 @@
 
   function refreshNextState() {
     const next = document.getElementById('next-chapter');
-    if (next) next.disabled = !canContinue();
+    if (next) {
+      const locked = !canContinue();
+      next.classList.toggle('is-locked', locked);
+      next.setAttribute('aria-disabled', String(locked));
+    }
+    save();
   }
 
   function showToast(message) {
@@ -270,7 +384,7 @@
           <span class="timeline-icon">✦</span><span class="timeline-date">${esc(config.firstMeetingDate)}</span>
           <span class="timeline-title">Por fin, frente a frente</span>
           <span class="timeline-desc">Nervios, emoción y un día entero hablando.</span>
-          <span class="reveal-text">El 31 de julio de 2023 fui a verte. Después de tantos años hablando detrás de una pantalla, por fin te tenía delante. Estuvimos hablando todo el día, con esos nervios y esa emoción que todavía guardo en el recuerdo. Ese día entendí que quería luchar por nosotros.</span>
+          <span class="reveal-text">El ${esc(config.firstMeetingDate)} fui a verte. Después de tantos años hablando detrás de una pantalla, por fin te tenía delante. Estuvimos hablando todo el día, con esos nervios y esa emoción que todavía guardo en el recuerdo. Ese día entendí que quería luchar por nosotros.</span>
           <span class="card-tap-hint">Toca para recordar <b>＋</b></span>
         </button>
       </div>
@@ -312,10 +426,10 @@
     refreshNextState();
   }
 
-  function photoOrArt(key, emoji) {
+  function photoOrArt(key, emoji, alt = '') {
     const path = config.photos && config.photos[key];
-    if (path) return `<div class="memory-art"><img src="${esc(path)}" alt="Recuerdo de ${esc(key)}" style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0" onerror="this.remove()"><span class="memory-emoji">${emoji}</span></div>`;
-    return `<div class="memory-art"><span class="memory-emoji">${emoji}</span></div>`;
+    if (path) return `<div class="memory-art has-photo"><img src="${esc(path)}" alt="${esc(alt)}" loading="lazy" onerror="this.parentNode.classList.remove('has-photo');this.remove()"><span class="memory-emoji" aria-hidden="true">${emoji}</span></div>`;
+    return `<div class="memory-art"><span class="memory-emoji" aria-hidden="true">${emoji}</span></div>`;
   }
 
   const pipPositions = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
@@ -342,7 +456,7 @@
     ];
     const cards = memories.map((memory) => `
       <button class="memory-btn ${state.openedMemories.has(memory.id) ? 'is-open' : ''}" data-memory="${memory.id}" aria-expanded="${state.openedMemories.has(memory.id)}">
-        ${photoOrArt(memory.key, memory.emoji)}
+        ${photoOrArt(memory.key, memory.emoji, memory.title)}
         <span class="memory-copy"><strong>${memory.title}</strong><small>${memory.subtitle}</small><span class="memory-detail">${memory.detail}</span><span class="memory-open-hint">${state.openedMemories.has(memory.id) ? 'Recuerdo abierto ✓' : 'Descubrir recuerdo ↗'}</span></span>
       </button>`).join('');
     const dominoes = [
@@ -364,8 +478,7 @@
         <p>Toca las tres fichas para darles la vuelta. Cada una guarda una parte de aquellos quince días.</p>
         <div class="domino-row">${dominoHtml}</div>
         <div class="domino-progress" id="domino-progress">${state.openedDomino.size} de 3 fichas descubiertas</div>
-      </div>
-      <p class="photo-note"><span aria-hidden="true">✧</span> Más adelante podemos sustituir las ilustraciones por fotos reales nuestras.</p>`;
+      </div>`;
     wrapChapter(content, 'Abre los cuatro recuerdos y las tres fichas de dominó.');
     document.querySelectorAll('[data-memory]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -394,16 +507,61 @@
     refreshNextState();
   }
 
-  function renderQuizQuestion(id, question, answers, correct, feedback) {
+  function quizSpecs() {
+    return {
+      q1: {
+        question: '¿Qué día fui a verte por primera vez en persona?',
+        answers: [
+          { value: '31-julio', label: esc(config.firstMeetingDate) },
+          { value: '1-agosto', label: '1 de agosto de 2023' },
+          { value: 'otro', label: 'Una fecha diferente' }
+        ],
+        correct: '31-julio',
+        feedback: { '31-julio': `¡Sí! El ${esc(config.firstMeetingDate)}. Ese día por fin estuvimos frente a frente.` },
+        retry: 'Casi, bebé. Prueba otra vez; este viaje no tiene prisa.'
+      },
+      q2: {
+        question: '¿Quién hacía los viajes para que pudiéramos vernos?',
+        answers: [
+          { value: 'karlen', label: 'Casi siempre yo' },
+          { value: 'malena', label: 'Casi siempre tú' },
+          { value: 'ambos', label: 'Los dos, nos turnábamos' }
+        ],
+        correct: 'ambos',
+        acceptAny: true,
+        feedback: {
+          ambos: 'Exactamente, bebé. A veces iba yo y otras veces venías tú. Siempre buscábamos la manera.',
+          karlen: 'Es verdad que muchas veces fui yo, pero tú también venías a verme. Nos turnábamos, bebé: siempre buscábamos la manera.',
+          malena: 'Es verdad que muchas veces viniste tú, pero yo también fui a verte. Nos turnábamos, bebé: siempre buscábamos la manera.'
+        }
+      }
+    };
+  }
+
+  function renderQuizQuestion(id) {
+    const spec = quizSpecs()[id];
     const selected = state.quizAnswers[id];
     return `
       <div class="quiz-box" data-quiz="${id}">
-        <p class="quiz-question">${question}</p>
+        <p class="quiz-question">${spec.question}</p>
         <div class="choice-list">
-          ${answers.map((answer) => `<button class="choice-btn ${selected === answer.value ? (answer.value === correct ? 'correct' : 'wrong') : ''}" data-answer="${esc(answer.value)}" ${selected ? 'disabled' : ''}>${answer.label}</button>`).join('')}
+          ${spec.answers.map((answer) => `<button class="choice-btn ${selected === answer.value ? 'correct' : ''}" data-answer="${esc(answer.value)}" ${selected ? 'disabled' : ''}>${answer.label}</button>`).join('')}
         </div>
-        <div class="quiz-feedback" aria-live="polite">${selected ? feedback : 'Elige la respuesta que recuerdes.'}</div>
+        <div class="quiz-feedback" aria-live="polite">${selected ? spec.feedback[selected] : 'Elige la respuesta que recuerdes.'}</div>
       </div>`;
+  }
+
+  function renderGallery() {
+    const items = Array.isArray(config.gallery) ? config.gallery.filter((item) => item && item.src) : [];
+    if (!items.length) return '';
+    const figures = items.map((item) => `
+        <figure class="gallery-item">
+          <img src="${esc(item.src)}" alt="${esc(item.alt || item.caption || 'Una foto de nosotros')}" loading="lazy" onerror="this.parentNode.remove()">
+          ${item.caption ? `<figcaption>${esc(item.caption)}</figcaption>` : ''}
+        </figure>`).join('');
+    return `
+      <div class="section-label">Algunos de nuestros encuentros</div>
+      <div class="gallery" role="list" aria-label="Fotos de nuestros encuentros">${figures}</div>`;
   }
 
   function renderChapterThree() {
@@ -430,17 +588,10 @@
         <div class="fact-pill"><strong>1–2 semanas</strong><span>El tiempo que solíamos regalarnos cuando nos veíamos.</span></div>
         <div class="fact-pill"><strong>Julio / agosto</strong><span>Nuestras vacaciones largas, a veces de uno o dos meses juntos.</span></div>
       </div>
+      ${renderGallery()}
       <div class="section-label">Ahora demuéstrame que recuerdas nuestro camino</div>
-      ${renderQuizQuestion('q1', '¿Qué día fui a verte por primera vez en persona?', [
-        { value: '31-julio', label: '31 de julio de 2023' },
-        { value: '1-agosto', label: '1 de agosto de 2023' },
-        { value: 'otro', label: 'Una fecha diferente' }
-      ], '31-julio', '¡Sí! El 31 de julio de 2023. Ese día por fin estuvimos frente a frente.')}
-      ${renderQuizQuestion('q2', '¿Quién hacía los viajes para que pudiéramos vernos?', [
-        { value: 'karlen', label: 'Casi siempre yo' },
-        { value: 'malena', label: 'Casi siempre tú' },
-        { value: 'ambos', label: 'Los dos, nos turnábamos' }
-      ], 'ambos', 'Exactamente, bebé. A veces iba yo y otras veces venías tú. Siempre buscábamos la manera.')}
+      ${renderQuizQuestion('q1')}
+      ${renderQuizQuestion('q2')}
       <div class="ticket ${allAnswered ? 'show' : ''}" id="memory-ticket" aria-live="polite">
         <div class="ticket-top"><span class="ticket-brand">VIAJE PARA DOS · RECUERDO</span><span class="ticket-status">Un viaje pendiente</span></div>
         <div class="ticket-main">
@@ -463,25 +614,25 @@
         refreshNextState();
       });
     });
+    const specs = quizSpecs();
     document.querySelectorAll('[data-quiz]').forEach((box) => {
       const id = box.dataset.quiz;
-      const correct = id === 'q1' ? '31-julio' : 'ambos';
-      const feedback = id === 'q1' ? '¡Sí! El 31 de julio de 2023. Ese día por fin estuvimos frente a frente.' : 'Exactamente, bebé. A veces iba yo y otras veces venías tú. Siempre buscábamos la manera.';
+      const spec = specs[id];
       box.querySelectorAll('[data-answer]').forEach((button) => {
         button.addEventListener('click', () => {
           const value = button.dataset.answer;
-          if (value !== correct) {
+          if (value !== spec.correct && !spec.acceptAny) {
             button.classList.add('wrong');
-            showToast('Casi, bebé. Prueba otra vez; este viaje no tiene prisa.');
+            showToast(spec.retry);
             setTimeout(() => button.classList.remove('wrong'), 700);
             return;
           }
           state.quizAnswers[id] = value;
           box.querySelectorAll('[data-answer]').forEach((choice) => {
             choice.disabled = true;
-            if (choice.dataset.answer === correct) choice.classList.add('correct');
           });
-          box.querySelector('.quiz-feedback').textContent = feedback;
+          button.classList.add('correct');
+          box.querySelector('.quiz-feedback').textContent = spec.feedback[value];
           if (state.quizAnswers.q1 && state.quizAnswers.q2) {
             document.getElementById('memory-ticket').classList.add('show');
           }
@@ -496,7 +647,7 @@
     const messages = [
       { id: 'whatsapp', icon: '✉', title: 'Nuestros mensajes de cada día', body: 'Aunque no pueda verte en persona, sigo encontrándome contigo en WhatsApp. Nos contamos cómo va el día, hablamos de cualquier cosa y seguimos estando presentes.', extra: 'Hay días en los que un mensaje tuyo me alegra el momento. No es lo mismo que tenerte al lado, pero me recuerda que seguimos compartiendo nuestra vida, incluso desde lejos.' },
       { id: 'video', icon: '◉', title: 'Nuestras videollamadas', body: 'A veces nos vemos a través de una pantalla. Ojalá pudiera cruzarla y darte un abrazo, pero mientras tanto me conformo con verte y escucharte un rato.', extra: 'Me gusta que sigamos buscando esos momentos para estar un poquito más cerca. La pantalla no sustituye estar juntos, pero por ahora nos ayuda a acortar la distancia.' },
-      { id: 'hope', icon: '♡', title: 'Lo que seguimos esperando', body: 'Desde enero de 2026 no hemos podido repetir nuestros viajes. Aun así, seguimos esperando que las cosas mejoren y cuidando esto que tenemos.', extra: 'Yo también creo que hay que luchar por lo que vale la pena tener. Y quiero que sepas que sigo teniendo ganas de todos esos días que todavía nos quedan por vivir juntos.' }
+      { id: 'hope', icon: '♡', title: 'Lo que seguimos esperando', body: 'Desde ${esc(config.distanceSince)} no hemos podido repetir nuestros viajes. Aun así, seguimos esperando que las cosas mejoren y cuidando esto que tenemos.', extra: 'Yo también creo que hay que luchar por lo que vale la pena tener. Y quiero que sepas que sigo teniendo ganas de todos esos días que todavía nos quedan por vivir juntos.' }
     ];
     const cards = messages.map((message) => `
       <button class="message-card ${state.openedMessages.has(message.id) ? 'is-open' : ''}" data-message="${message.id}" aria-expanded="${state.openedMessages.has(message.id)}">
@@ -511,11 +662,12 @@
     ];
     const selectedLabel = choices.find((choice) => choice.value === state.chosenMessage)?.label || '';
     const content = `
-      <p class="chapter-intro">Desde enero de 2026 las cosas cambiaron y los viajes se hicieron difíciles. Claro que extraño tenerte cerca, salir contigo y compartir esos días que antes dábamos por sentado. Pero nuestra historia no se quedó en la última despedida: seguimos hablando todos los días, con mensajes, videollamadas y la esperanza de que pronto podamos volver a encontrarnos.</p>
+      <p class="chapter-intro">Desde ${esc(config.distanceSince)} las cosas cambiaron y los viajes se hicieron difíciles. Claro que extraño tenerte cerca, salir contigo y compartir esos días que antes dábamos por sentado. Pero nuestra historia no se quedó en la última despedida: seguimos hablando todos los días, con mensajes, videollamadas y la esperanza de que pronto podamos volver a encontrarnos.</p>
       <div class="distance-visual">
-        <div class="distance-orbit"><span class="orbit-dot orbit-left">K</span><span class="orbit-heart">♡</span><span class="orbit-dot orbit-right">M</span></div>
+        <div class="distance-orbit"><span class="orbit-dot orbit-left">${esc((config.author || 'K').charAt(0).toUpperCase())}</span><span class="orbit-heart">♡</span><span class="orbit-dot orbit-right">${esc((config.recipient || 'M').charAt(0).toUpperCase())}</span></div>
         <strong>Lejos en el mapa. Presentes cada día.</strong>
         <small>Una llamada, un mensaje, una forma de seguir eligiéndonos.</small>
+        ${config.photos && config.photos.call ? `<figure class="photo-slot"><img src="${esc(config.photos.call)}" alt="Nosotros en una videollamada" loading="lazy" onerror="this.parentNode.remove()"></figure>` : ''}
       </div>
       <div class="section-label">Tres cosas que siguen acercándome a ti</div>
       <div class="message-stack">${cards}</div>
@@ -569,7 +721,6 @@
         <div class="letter-meta">Una carta para guardar · ${esc(config.recipient)}</div>
         <h2 class="letter-title">Para mi ${esc(config.nickname)}</h2>
         <div class="letter-body">${letter}</div>
-        <div class="final-signoff">Siempre, ${esc(config.author)}.</div>
       </article>
       <div class="future-ticket">
         <span class="big-heart">♡</span>
@@ -577,7 +728,7 @@
         <p>Pasajeros: ${esc(config.author)} y ${esc(config.recipient)}<br>Fecha: la que todavía está por escribir<br>Estado: pendiente de cumplir</p>
       </div>
       <p class="closing-line">${esc(config.closingLine || 'Todavía nos queda mucho camino por recorrer.')}</p>
-      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px">
+      <div class="print-row" style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px">
         <button class="secondary-btn" id="print-letter">Imprimir o guardar la carta</button>
       </div>`;
     wrapChapter(content, 'Guarda este último recuerdo.');
@@ -586,6 +737,7 @@
   }
 
   function renderChapter() {
+    save();
     switch (state.chapter) {
       case 0: renderChapterOne(); break;
       case 1: renderChapterTwo(); break;
