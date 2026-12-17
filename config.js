@@ -40,9 +40,9 @@ window.GAME_CONFIG = {
   // Galería del capítulo 3 ("Nunca fue un camino de un solo sentido").
   // Cambia los textos de "caption" y "alt" cuando quieras; quita un bloque para eliminar una foto.
   gallery: [
-    { src: "assets/photos/encuentro-1.jpg", caption: "Un día frente al agua", alt: "Karlen y Malena sonriendo juntos frente a una bahía, con casas al fondo" },
+    { src: "assets/photos/encuentro-1.jpg", caption: "Un día frente al malecón", alt: "Karlen y Malena sonriendo juntos frente al malecón, con casas al fondo" },
     { src: "assets/photos/encuentro-2.jpg", caption: "Un abrazo en el patio", alt: "Malena y Karlen abrazados en un patio con un árbol grande" },
-    { src: "assets/photos/encuentro-3.jpg", caption: "31 de diciembre de 2023", alt: "Karlen y Malena abrazados dentro de una casa, con un espejo dorado detrás" }
+    { src: "assets/photos/encuentro-3.jpg", caption: "Nuestro primer fin de año juntos", alt: "Karlen y Malena abrazados en su primer fin de año juntos, con un espejo dorado detrás" }
   ],
 
   finalLetter: `Bebé:
